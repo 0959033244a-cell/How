@@ -1,0 +1,238 @@
+--[[
+    🔨 Fake F3X (Smart Undo) - Uro Hub Edition
+    By Uro Hub
+    
+    Updates:
+    - Credit Text moved to TOP EDGE (ติดขอบจอ)
+    - Buttons moved down slightly to prevent overlap
+]]
+
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+local Mouse = LocalPlayer:GetMouse()
+
+-- สร้าง Tool
+local Tool = Instance.new("Tool")
+Tool.Name = "F3X (Uro Hub)" 
+Tool.RequiresHandle = false
+Tool.Parent = LocalPlayer:WaitForChild("Backpack")
+
+-- === ตัวแปรระบบ ===
+local MODES = {
+    "🔨 Create", 
+    "✋ Move", 
+    "📈 Expand", 
+    "📉 Shrink", 
+    "🔄 Rotate", 
+    "🗑️ Delete"
+}
+
+local currentModeIndex = 1
+local historyStack = {} 
+local selectedPart = nil 
+
+-- === GUI ===
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "UroHub_GUI"
+screenGui.Enabled = false 
+screenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+
+-- 1. ส่วนเครดิต (แยกออกมาแปะขอบบนสุด)
+local creditLabel = Instance.new("TextLabel")
+creditLabel.Name = "Credit"
+creditLabel.Text = "✨ By Uro Hub ✨"
+creditLabel.AnchorPoint = Vector2.new(0.5, 0) -- จุดอ้างอิงอยู่กลางบน
+creditLabel.Position = UDim2.new(0.5, 0, 0, 5) -- อยู่กลางจอ ติดขอบบน (เว้นลงมา 5px จะได้ไม่ชิดเกิน)
+creditLabel.Size = UDim2.new(0, 200, 0, 30)
+creditLabel.BackgroundTransparency = 1
+creditLabel.TextColor3 = Color3.fromRGB(255, 215, 0) -- สีทอง
+creditLabel.Font = Enum.Font.FredokaOne 
+creditLabel.TextSize = 24 -- เพิ่มขนาดตัวหนังสือให้สะใจ
+creditLabel.TextStrokeTransparency = 0 -- ขอบดำชัดๆ
+creditLabel.Parent = screenGui -- **สำคัญ: เอาไปแปะใส่หน้าจอโดยตรง ไม่ใส่ใน Container แล้ว**
+
+-- 2. ส่วนปุ่ม (Container)
+local buttonContainer = Instance.new("Frame")
+buttonContainer.Name = "Container"
+buttonContainer.Size = UDim2.new(0, 150, 0, 250)
+buttonContainer.AnchorPoint = Vector2.new(0.5, 0) 
+-- ขยับปุ่มลงมาที่ 0.1 (10%) เพื่อหลบตัวหนังสือข้างบน
+buttonContainer.Position = UDim2.new(0.5, 0, 0.1, 0) 
+buttonContainer.BackgroundTransparency = 1
+buttonContainer.Parent = screenGui
+
+local listLayout = Instance.new("UIListLayout")
+listLayout.Parent = buttonContainer
+listLayout.SortOrder = Enum.SortOrder.LayoutOrder
+listLayout.Padding = UDim.new(0, 8)
+listLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center 
+
+local function CreateButton(order, text, color)
+    local btn = Instance.new("TextButton")
+    btn.LayoutOrder = order
+    btn.Text = text
+    btn.Size = UDim2.new(1, 0, 0, 45) -- ปรับให้เต็มความกว้าง Container
+    btn.BackgroundColor3 = color
+    btn.BackgroundTransparency = 0.1
+    btn.TextColor3 = Color3.new(1,1,1)
+    btn.Font = Enum.Font.GothamBold
+    btn.TextSize = 14
+    btn.TextWrapped = true
+    
+    local corner = Instance.new("UICorner", btn)
+    corner.CornerRadius = UDim.new(0, 6)
+    
+    local stroke = Instance.new("UIStroke", btn)
+    stroke.Thickness = 2
+    stroke.Color = Color3.fromRGB(30, 30, 30)
+    
+    btn.Parent = buttonContainer
+    return btn
+end
+
+-- ปุ่มกด
+local modeBtn = CreateButton(1, "Mode:\n🔨 Create", Color3.fromRGB(0, 170, 255))
+local undoBtn = CreateButton(2, "↩️ Undo Action",   Color3.fromRGB(255, 80, 80))
+
+-- === ระบบบันทึกประวัติ ===
+local function RecordAction(actionType, part, oldData)
+    table.insert(historyStack, {
+        Action = actionType,
+        Part = part,
+        Data = oldData
+    })
+    if #historyStack > 50 then table.remove(historyStack, 1) end
+end
+
+-- === ฟังก์ชันหลัก ===
+local function HandleCreate()
+    if not Mouse.Hit then return end
+    local part = Instance.new("Part")
+    part.Name = "Uro_Part" 
+    part.Size = Vector3.new(4, 1, 4)
+    part.Material = Enum.Material.SmoothPlastic
+    part.Color = Color3.fromHSV(math.random(), 0.7, 1)
+    part.Transparency = 0
+    part.Anchored = true
+    part.CanCollide = true
+    local targetPos = Mouse.Hit.Position + Vector3.new(0, part.Size.Y/2, 0)
+    part.CFrame = CFrame.new(targetPos) 
+    part.Parent = workspace
+    
+    RecordAction("Create", part, nil)
+    
+    local s = Instance.new("Sound", part)
+    s.SoundId = "rbxassetid://9119713951"
+    s:Play()
+end
+
+local function HandleMove()
+    if not selectedPart then
+        if Mouse.Target and Mouse.Target.Name == "Uro_Part" then
+            selectedPart = Mouse.Target
+            selectedPart.Transparency = 0.5 
+            Mouse.TargetFilter = selectedPart 
+        end
+    else
+        RecordAction("Change", selectedPart, {CFrame = selectedPart.CFrame})
+        local currentRot = selectedPart.CFrame - selectedPart.CFrame.Position
+        local targetPos = Mouse.Hit.Position + Vector3.new(0, selectedPart.Size.Y/2, 0)
+        selectedPart.CFrame = CFrame.new(targetPos) * currentRot
+        selectedPart.Transparency = 0
+        Mouse.TargetFilter = nil 
+        selectedPart = nil
+    end
+end
+
+local function HandleExpand()
+    local target = Mouse.Target
+    if target and target.Name == "Uro_Part" then
+        RecordAction("Change", target, {Size = target.Size, CFrame = target.CFrame})
+        target.Size = target.Size + Vector3.new(1, 1, 1)
+        target.CFrame = target.CFrame * CFrame.new(0, 0.5, 0)
+    end
+end
+
+local function HandleShrink()
+    local target = Mouse.Target
+    if target and target.Name == "Uro_Part" then
+        if target.Size.X > 1 then
+            RecordAction("Change", target, {Size = target.Size, CFrame = target.CFrame})
+            target.Size = target.Size - Vector3.new(1, 1, 1)
+            target.CFrame = target.CFrame * CFrame.new(0, -0.5, 0)
+        end
+    end
+end
+
+local function HandleRotate()
+    local target = Mouse.Target
+    if target and target.Name == "Uro_Part" then
+        RecordAction("Change", target, {CFrame = target.CFrame})
+        target.CFrame = target.CFrame * CFrame.Angles(0, math.rad(45), 0)
+    end
+end
+
+local function HandleDelete()
+    local target = Mouse.Target
+    if target and target.Name == "Uro_Part" then
+        RecordAction("Delete", target, {Parent = target.Parent})
+        target.Parent = nil 
+        local s = Instance.new("Sound", LocalPlayer.Character.Head)
+        s.SoundId = "rbxassetid://9114221327"
+        s:Play()
+    end
+end
+
+local function TriggerUndo()
+    if #historyStack == 0 then return end
+    local lastAction = table.remove(historyStack, #historyStack)
+    local part = lastAction.Part
+    if lastAction.Action == "Create" then
+        if part then part:Destroy() end
+    elseif lastAction.Action == "Delete" then
+        if part then part.Parent = lastAction.Data.Parent end
+    elseif lastAction.Action == "Change" then
+        if part and part.Parent then
+            if lastAction.Data.CFrame then part.CFrame = lastAction.Data.CFrame end
+            if lastAction.Data.Size then part.Size = lastAction.Data.Size end
+        end
+    end
+    local s = Instance.new("Sound", LocalPlayer.Character.Head)
+    s.SoundId = "rbxassetid://9116387876" 
+    s:Play()
+end
+
+-- === Events ===
+modeBtn.MouseButton1Click:Connect(function()
+    currentModeIndex = currentModeIndex + 1
+    if currentModeIndex > #MODES then currentModeIndex = 1 end
+    modeBtn.Text = "Mode:\n" .. MODES[currentModeIndex]
+    if selectedPart then 
+        selectedPart.Transparency = 0
+        selectedPart = nil
+        Mouse.TargetFilter = nil
+    end
+end)
+
+undoBtn.MouseButton1Click:Connect(TriggerUndo)
+
+Tool.Activated:Connect(function()
+    local mode = MODES[currentModeIndex]
+    if string.find(mode, "Create") then HandleCreate()
+    elseif string.find(mode, "Move") then HandleMove()
+    elseif string.find(mode, "Expand") then HandleExpand()
+    elseif string.find(mode, "Shrink") then HandleShrink()
+    elseif string.find(mode, "Rotate") then HandleRotate()
+    elseif string.find(mode, "Delete") then HandleDelete()
+    end
+end)
+
+Tool.Equipped:Connect(function() screenGui.Enabled = true end)
+Tool.Unequipped:Connect(function() 
+    screenGui.Enabled = false 
+    if selectedPart then 
+        selectedPart.Transparency = 0
+        selectedPart = nil
+        Mouse.TargetFilter = nil
+    end
+end)
